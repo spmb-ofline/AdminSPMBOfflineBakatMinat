@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal</title>
+<style>
+  :root{
+    --accent:#2563eb;
+    --glass:rgba(255,255,255,.16);
+    --glass-b:rgba(255,255,255,.35);
+
+    /* lebar kelompok 4 kotak, tinggi kelompok (1 baris kotak persegi) */
+    --gridw:min(640px,94vw);
+    --gridh:calc(var(--gridw) / 4);
+    /* lebar baris logo = 75% dari lebar kelompok kotak */
+    --logow:min(calc(var(--gridw) * 1.5), 96vw);
+    /* tinggi maksimal logo = ruang kosong di atas kotak (kotak tepat di tengah layar) */
+    --logoh:calc(50vh - var(--gridh) / 2 - 24px);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+  body{
+    background:linear-gradient(135deg,#0f172a,#1e3a8a 55%,#0ea5e9) center/cover no-repeat fixed;
+    color:#fff;
+  }
+  .shade{position:fixed;inset:0;background:rgba(0,0,0,.35)}
+
+  /* ===== kotak menu: tepat di tengah layar (jarak atas = jarak bawah) ===== */
+  .menu{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center}
+  .grid{
+    width:var(--gridw);
+    display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(8px,1.6vw,16px);
+  }
+  .btn{
+    aspect-ratio:1/1;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(4px,.8vh,8px);
+    padding:6px;text-align:center;
+    background:var(--glass);border:1.5px solid var(--glass-b);border-radius:16px;
+    color:#fff;font-weight:700;letter-spacing:.2px;cursor:pointer;
+    font-size:clamp(11px,1.7vw,16px);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 8px 22px rgba(0,0,0,.3);
+    transition:transform .18s,background .18s,box-shadow .18s;
+  }
+  .btn .ic{font-size:2em;line-height:1}
+  .btn:hover{transform:translateY(-3px) scale(1.03);background:rgba(255,255,255,.28);box-shadow:0 12px 28px rgba(0,0,0,.4)}
+  .btn:active{transform:scale(.97)}
+  @media (max-width:480px){
+    :root{--gridw:min(300px,86vw);--gridh:var(--gridw)}
+    .grid{grid-template-columns:repeat(2,1fr)}
+    .btn{font-size:14px}
+  }
+
+  /* ===== logo: di atas, rata tengah, tidak mempengaruhi posisi kotak ===== */
+  .logo-wrap{
+    position:fixed;top:6px;left:0;right:0;z-index:1;
+    display:none;justify-content:center;pointer-events:none;
+  }
+  .logo-wrap.has{display:flex}
+  .logo-row{
+    width:var(--logow);height:max(var(--logoh),60px);
+    display:flex;align-items:flex-start;justify-content:center;gap:clamp(8px,1.6vw,18px);
+  }
+  .logo-row img{
+    flex:1 1 0;min-width:0;max-width:100%;height:100%;object-fit:contain;object-position:center top;
+    filter:drop-shadow(0 4px 10px rgba(0,0,0,.4));
+  }
+
+  /* ikon admin pojok kanan atas */
+  .admin-btn{
+    position:fixed;top:12px;right:12px;z-index:5;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.35);color:#fff;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;opacity:.8;transition:.15s;
+  }
+  .admin-btn:hover{opacity:1;background:rgba(0,0,0,.55)}
+  .admin-btn svg{width:20px;height:20px;fill:currentColor}
+
+  /* ===== viewer (tanpa pindah halaman) ===== */
+  #viewer{position:fixed;inset:0;z-index:20;background:#fff;display:none;flex-direction:column}
+  #viewer.show{display:flex}
+  .vbar{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#0f172a;color:#fff}
+  .vbar .title{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vbar button{
+    background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:8px 14px;
+    font-size:14px;cursor:pointer;
+  }
+  .vbar button:hover{background:rgba(255,255,255,.28)}
+  #frame{flex:1;width:100%;border:0;background:#fff}
+
+  /* ===== modal ===== */
+  .overlay{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px}
+  .overlay.show{display:flex}
+  .modal{background:#fff;color:#111827;width:min(520px,100%);max-height:92vh;overflow:auto;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .modal h2{font-size:20px;margin-bottom:14px}
+  .modal h3{font-size:14px;margin:16px 0 8px;color:#374151;text-transform:uppercase;letter-spacing:.5px}
+  label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px;color:#374151}
+  input[type=text],input[type=password],input[type=url]{
+    width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;
+  }
+  input:focus{outline:2px solid var(--accent);border-color:transparent}
+  .row{display:flex;gap:8px;align-items:center}
+  .row input{flex:1}
+  .mbtn{padding:10px 16px;border:0;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;background:#e5e7eb;color:#111827;white-space:nowrap}
+  .mbtn.primary{background:var(--accent);color:#fff}
+  .mbtn.danger{background:#fee2e2;color:#b91c1c}
+  .mbtn.sm{padding:6px 10px;font-size:12px}
+  .mbtn:disabled{opacity:.6;cursor:wait}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+  .hint{font-size:12px;color:#6b7280;margin-top:4px}
+  .err{color:#b91c1c;font-size:13px;margin-top:8px;min-height:18px}
+  .prev{display:block;max-height:70px;max-width:100%;margin-top:6px;border-radius:6px;border:1px solid #e5e7eb;background:#f3f4f6}
+
+  .logo-item{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:6px;background:#f9fafb}
+  .logo-item img{height:42px;width:64px;object-fit:contain;background:#e5e7eb;border-radius:4px}
+  .logo-item .u{flex:1;font-size:12px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .logo-empty{font-size:13px;color:#6b7280;margin-bottom:6px}
+
+  #toast{
+    position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);z-index:40;
+    background:#111827;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;
+    opacity:0;pointer-events:none;transition:.25s;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="shade"></div>
+
+<!-- ikon admin -->
+<button class="admin-btn" id="adminBtn" title="Admin" aria-label="Admin">
+  <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5z"/></svg>
+</button>
+
+<!-- logo (satu atau banyak, rata tengah) -->
+<div class="logo-wrap" id="logoWrap"><div class="logo-row" id="logoRow"></div></div>
+
+<!-- menu -->
+<div class="menu"><div class="grid" id="grid"></div></div>
+
+<!-- viewer -->
+<div id="viewer">
+  <div class="vbar">
+    <button id="vBack">&larr; Kembali</button>
+    <div class="title" id="vTitle"></div>
+  </div>
+  <iframe id="frame" allow="fullscreen; clipboard-write" referrerpolicy="no-referrer-when-downgrade"></iframe>
+</div>
+
+<!-- modal login -->
+<div class="overlay" id="loginOv">
+  <form class="modal" id="loginForm" style="width:min(380px,100%)">
+    <h2>Login Admin</h2>
+    <label for="lu">User</label>
+    <input type="text" id="lu" autocomplete="username" required>
+    <label for="lp">Password</label>
+    <input type="password" id="lp" autocomplete="current-password" required>
+    <div class="err" id="loginErr"></div>
+    <div class="actions">
+      <button type="button" class="mbtn" id="loginCancel">Batal</button>
+      <button type="submit" class="mbtn primary" id="loginGo">Masuk</button>
+    </div>
+  </form>
+</div>
+
+<!-- modal panel admin -->
+<div class="overlay" id="panelOv">
+  <div class="modal">
+    <h2>Panel Admin</h2>
+
+    <h3>Link Tombol</h3>
+    <label for="l_informasi">Informasi</label>
+    <input type="url" id="l_informasi" placeholder="https://...">
+    <label for="l_bakat">Bakat Minat</label>
+    <input type="url" id="l_bakat" placeholder="https://...">
+    <label for="l_kesamaptaan">Kesamaptaan</label>
+    <input type="url" id="l_kesamaptaan" placeholder="https://...">
+    <label for="l_kesekretariatan">Kesekretariatan</label>
+    <input type="url" id="l_kesekretariatan" placeholder="https://...">
+
+    <h3>Logo (atas, rata tengah)</h3>
+    <div id="logoList"></div>
+    <div class="row">
+      <input type="text" id="logoUrl" placeholder="Tempel URL logo lalu klik Tambah">
+      <button class="mbtn" id="logoAdd">Tambah</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="mbtn" id="logoUp">Upload logo dari perangkat</button>
+    </div>
+    <div class="hint">Bisa lebih dari satu logo (maks. 8). Hapus lalu klik Simpan untuk menghapus.</div>
+    <input type="file" id="logoFile" accept="image/*" hidden>
+
+    <h3>Background</h3>
+    <div class="row">
+      <input type="text" id="bgUrl" placeholder="URL gambar background">
+      <button class="mbtn" id="bgUp">Upload</button>
+    </div>
+    <div class="hint">Kosongkan untuk memakai background bawaan.</div>
+    <img class="prev" id="bgPrev" style="display:none" alt="">
+    <input type="file" id="bgFile" accept="image/*" hidden>
+
+    <div class="err" id="panelErr"></div>
+    <div class="actions">
+      <button class="mbtn danger" id="logout">Logout</button>
+      <button class="mbtn" id="panelClose">Tutup</button>
+      <button class="mbtn primary" id="save">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const BUTTONS = [
+  {key:'informasi',       label:'Informasi',       icon:'ℹ️'},
+  {key:'bakat',           label:'Bakat Minat',     icon:'🎯'},
+  {key:'kesamaptaan',     label:'Kesamaptaan',     icon:'🏃'},
+  {key:'kesekretariatan', label:'Kesekretariatan', icon:'🗂️'}
+];
+const MAX_LOGOS = 8;
+
+let CFG = {links:{}, bg:'', logos:[]};
+let AUTH = null;      // {user, pass} hanya di memori selama sesi
+let DRAFT_LOGOS = []; // daftar logo yang sedang diedit di panel
+
+const $ = id => document.getElementById(id);
+
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+function normalizeUrl(u){
+  u = (u||'').trim();
+  if(!u) return '';
+  if(!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  if(/^https:\/\/docs\.google\.com\/forms\//i.test(u) && !/[?&]embedded=/.test(u)){
+    u += (u.indexOf('?')>-1 ? '&' : '?') + 'embedded=true';
+  }
+  return u;
+}
+
+/* ===== render ===== */
+function buildButtons(){
+  const g = $('grid'); g.innerHTML = '';
+  BUTTONS.forEach(b=>{
+    const el = document.createElement('button');
+    el.className = 'btn';
+    el.innerHTML = '<span class="ic">'+b.icon+'</span><span>'+b.label+'</span>';
+    el.onclick = ()=>openLink(b);
+    g.appendChild(el);
+  });
+}
+
+function applyConfig(){
+  document.body.style.backgroundImage = CFG.bg ? 'url("'+CFG.bg.replace(/"/g,'%22')+'")' : '';
+
+  const row = $('logoRow'); row.innerHTML = '';
+  const logos = CFG.logos || [];
+  logos.forEach(u=>{
+    const im = document.createElement('img'); im.alt = 'Logo'; im.src = u; row.appendChild(im);
+  });
+  $('logoWrap').classList.toggle('has', logos.length > 0);
+}
+
+function openLink(b){
+  const url = normalizeUrl((CFG.links||{})[b.key]);
+  if(!url){ toast('Link "'+b.label+'" belum diatur oleh admin.'); return; }
+  $('vTitle').textContent = b.label;
+  $('frame').src = url;
+  $('viewer').classList.add('show');
+}
+$('vBack').onclick = ()=>{
+  $('viewer').classList.remove('show');
+  $('frame').src = 'about:blank';
+};
+
+/* ===== login ===== */
+$('adminBtn').onclick = ()=>{
+  if(AUTH){ openPanel(); return; }
+  $('loginErr').textContent = '';
+  $('loginOv').classList.add('show');
+  setTimeout(()=>$('lu').focus(), 50);
+};
+$('loginCancel').onclick = ()=>$('loginOv').classList.remove('show');
+
+$('loginForm').onsubmit = e=>{
+  e.preventDefault();
+  const u = $('lu').value.trim(), p = $('lp').value;
+  const btn = $('loginGo'); btn.disabled = true; $('loginErr').textContent = '';
+  google.script.run
+    .withSuccessHandler(ok=>{
+      btn.disabled = false;
+      if(ok){
+        AUTH = {user:u, pass:p};
+        $('loginOv').classList.remove('show');
+        $('lp').value = '';
+        openPanel();
+      } else {
+        $('loginErr').textContent = 'User atau password salah.';
+      }
+    })
+    .withFailureHandler(err=>{
+      btn.disabled = false;
+      $('loginErr').textContent = err.message || 'Gagal terhubung.';
+    })
+    .login(u, p);
+};
+
+/* ===== panel admin ===== */
+function renderLogoList(){
+  const box = $('logoList'); box.innerHTML = '';
+  if(!DRAFT_LOGOS.length){
+    const d = document.createElement('div'); d.className = 'logo-empty'; d.textContent = 'Belum ada logo.';
+    box.appendChild(d); return;
+  }
+  DRAFT_LOGOS.forEach((u,i)=>{
+    const it = document.createElement('div'); it.className = 'logo-item';
+    const im = document.createElement('img'); im.src = u; im.alt = '';
+    const tx = document.createElement('div'); tx.className = 'u'; tx.textContent = u;
+    const up = document.createElement('button'); up.className = 'mbtn sm'; up.textContent = '◀'; up.title = 'Geser ke kiri';
+    up.onclick = ()=>{ if(i>0){ [DRAFT_LOGOS[i-1],DRAFT_LOGOS[i]]=[DRAFT_LOGOS[i],DRAFT_LOGOS[i-1]]; renderLogoList(); } };
+    const dn = document.createElement('button'); dn.className = 'mbtn sm'; dn.textContent = '▶'; dn.title = 'Geser ke kanan';
+    dn.onclick = ()=>{ if(i<DRAFT_LOGOS.length-1){ [DRAFT_LOGOS[i+1],DRAFT_LOGOS[i]]=[DRAFT_LOGOS[i],DRAFT_LOGOS[i+1]]; renderLogoList(); } };
+    const rm = document.createElement('button'); rm.className = 'mbtn sm danger'; rm.textContent = 'Hapus';
+    rm.onclick = ()=>{ DRAFT_LOGOS.splice(i,1); renderLogoList(); };
+    it.append(im, tx, up, dn, rm);
+    box.appendChild(it);
+  });
+}
+
+function fillPanel(){
+  BUTTONS.forEach(b=>{ $('l_'+b.key).value = (CFG.links||{})[b.key] || ''; });
+  DRAFT_LOGOS = (CFG.logos || []).slice();
+  renderLogoList();
+  $('logoUrl').value = '';
+  $('bgUrl').value = CFG.bg || '';
+  preview('bgPrev', CFG.bg);
+  $('panelErr').textContent = '';
+}
+function preview(id, url){
+  const im = $(id);
+  if(url){ im.src = url; im.style.display = 'block'; } else { im.style.display = 'none'; }
+}
+function openPanel(){ fillPanel(); $('panelOv').classList.add('show'); }
+$('panelClose').onclick = ()=>$('panelOv').classList.remove('show');
+$('logout').onclick = ()=>{ AUTH = null; $('panelOv').classList.remove('show'); toast('Anda telah logout.'); };
+
+$('bgUrl').oninput = e=>preview('bgPrev', e.target.value.trim());
+
+$('logoAdd').onclick = ()=>{
+  const u = $('logoUrl').value.trim();
+  if(!u) return;
+  if(DRAFT_LOGOS.length >= MAX_LOGOS){ $('panelErr').textContent = 'Maksimal '+MAX_LOGOS+' logo.'; return; }
+  DRAFT_LOGOS.push(u); $('logoUrl').value = ''; $('panelErr').textContent = ''; renderLogoList();
+};
+
+function collect(){
+  const links = {};
+  BUTTONS.forEach(b=>{ links[b.key] = $('l_'+b.key).value.trim(); });
+  return {links, logos:DRAFT_LOGOS.slice(), bg:$('bgUrl').value.trim()};
+}
+
+$('save').onclick = ()=>{
+  const btn = $('save'); btn.disabled = true; $('panelErr').textContent = '';
+  google.script.run
+    .withSuccessHandler(cfg=>{
+      btn.disabled = false; CFG = cfg; applyConfig();
+      $('panelOv').classList.remove('show'); toast('Perubahan tersimpan.');
+    })
+    .withFailureHandler(err=>{
+      btn.disabled = false; $('panelErr').textContent = err.message || 'Gagal menyimpan.';
+    })
+    .saveConfig(AUTH.user, AUTH.pass, collect());
+};
+
+/* ===== upload gambar ===== */
+function resizeImage(file, maxSide, keepAlpha){
+  return new Promise((resolve, reject)=>{
+    const r = new FileReader();
+    r.onerror = ()=>reject(new Error('Gagal membaca file.'));
+    r.onload = ()=>{
+      const img = new Image();
+      img.onerror = ()=>reject(new Error('File bukan gambar yang valid.'));
+      img.onload = ()=>{
+        const s = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(keepAlpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+function setupUpload(kind, btnId, fileId, maxSide, keepAlpha, idleText, onDone){
+  $(btnId).onclick = ()=>{
+    if(kind==='logo' && DRAFT_LOGOS.length >= MAX_LOGOS){ $('panelErr').textContent = 'Maksimal '+MAX_LOGOS+' logo.'; return; }
+    $(fileId).click();
+  };
+  $(fileId).onchange = async e=>{
+    const f = e.target.files[0]; e.target.value = '';
+    if(!f) return;
+    const btn = $(btnId); btn.disabled = true; btn.textContent = 'Mengunggah...';
+    $('panelErr').textContent = '';
+    try{
+      const data = await resizeImage(f, maxSide, keepAlpha);
+      google.script.run
+        .withSuccessHandler(cfg=>{
+          btn.disabled = false; btn.textContent = idleText;
+          CFG = cfg; applyConfig(); onDone(cfg);
+          toast('Gambar terunggah.');
+        })
+        .withFailureHandler(err=>{
+          btn.disabled = false; btn.textContent = idleText;
+          $('panelErr').textContent = err.message || 'Upload gagal.';
+        })
+        .uploadImage(AUTH.user, AUTH.pass, kind, data, f.name.replace(/[^\w.-]/g,'_'));
+    }catch(err){
+      btn.disabled = false; btn.textContent = idleText;
+      $('panelErr').textContent = err.message;
+    }
+  };
+}
+setupUpload('logo','logoUp','logoFile',800,true,'Upload logo dari perangkat', cfg=>{
+  DRAFT_LOGOS.push(cfg.logos[cfg.logos.length-1]); renderLogoList();
+});
+setupUpload('bg','bgUp','bgFile',1920,false,'Upload', cfg=>{
+  $('bgUrl').value = cfg.bg; preview('bgPrev', cfg.bg);
+});
+
+/* ===== init ===== */
+buildButtons();
+google.script.run
+  .withSuccessHandler(cfg=>{ CFG = cfg; applyConfig(); })
+  .withFailureHandler(()=>toast('Gagal memuat pengaturan.'))
+  .getConfig();
+</script>
+</body>
+</html>
